@@ -16,9 +16,10 @@
   - 가임기: 배란일 앞뒤 5일~1일 연한 점 (설정에서 켜고 끄기)
   - 같은 날 겹치면 하트를 좌우로 나란히 표시(배경도 반반) — 가려지지 않음
 - **간편 기록**: 날짜를 누르거나 `+ 오늘 기록하기` → 바텀시트에서 은혜/윤이 선택, 생리 시작일 지정(설정된 기간만큼 자동 채움), 생리 기간 토글(길게/짧게), 간단 메모, 기록 삭제
-- **주기 설정 탭**: 주기 21~45일, 생리 기간 2~10일, 자동 평균 계산(기록 2회 이상이면 실제 간격 평균), 가임기 표시, JSON 백업 내보내기/불러오기, 4자리 PIN 앱 잠금(기본 꺼짐)
+- **주기 설정 탭**: 주기 21~45일, 생리 기간 2~10일, 자동 평균 계산(기록 2회 이상이면 실제 간격 평균), 가임기 표시, JSON 백업 내보내기/불러오기, 텍스트 붙여넣기 불러오기, 4자리 PIN 앱 잠금(기본 꺼짐)
+- **원터치 링크로 불러오기**: `https://laima0213-web.github.io/heart-calendar/#import=<base64url(UTF-8 JSON)>` 링크를 열면 주소창 해시를 즉시 지우고 `sanitizeProfile`로 검증한 뒤 확인 창 → 기록 덮어쓰기 저장 + “N개월치 기록을 불러왔어요!” 토스트. 해시(`#`)는 서버로 전송되지 않습니다. (안드로이드에서 `.json` 첨부파일이 연결 앱으로 열리는 문제 우회)
 - **글씨체**: 기존 가족 앱과 같은 `교보손글씨 2019`(로컬 woff)와 `localStorage['haping_font_pref']` 연동(`font-pref.js`, 교보 기준 102%)
-- **오프라인 PWA**: `manifest.json` + `sw.js`(cache `heart-calendar-v2`), 아이콘은 `work/period_heart_2_smallhead.png` 마스터로 생성
+- **오프라인 PWA**: `manifest.json` + `sw.js`(cache `heart-calendar-v3`), 아이콘은 `work/period_heart_2_smallhead.png` 마스터로 생성
 
 ## 저장 데이터 구조 (`localStorage['heart_calendar_v1']`)
 

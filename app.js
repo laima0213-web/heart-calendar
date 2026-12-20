@@ -602,6 +602,14 @@
           '<button type="button" class="soft-btn" id="exportBtn">📤 JSON 내보내기</button>' +
           '<button type="button" class="soft-btn" id="importBtn">📥 JSON 불러오기</button>' +
         '</div>' +
+        '<button type="button" class="soft-btn small paste-toggle" id="pasteBtn">📋 텍스트 붙여넣기</button>' +
+        '<div class="paste-box hidden" id="pasteBox">' +
+          '<textarea id="pasteArea" class="paste-area" rows="4" placeholder="내보낸 JSON 또는 #import= 링크를 붙여넣어 주세요" aria-label="불러올 백업 내용 붙여넣기"></textarea>' +
+          '<div class="paste-actions">' +
+            '<button type="button" class="soft-btn small" id="pasteCancel">닫기</button>' +
+            '<button type="button" class="soft-btn small" id="pasteApply">불러오기</button>' +
+          '</div>' +
+        '</div>' +
         '<input type="file" id="importFile" accept="application/json,.json" hidden>' +
       '</div>' +
 
@@ -665,26 +673,97 @@
     if (!file) return;
     var reader = new FileReader();
     reader.onload = function () {
-      try {
-        var obj = JSON.parse(String(reader.result));
-        var src = (obj && obj.data) ? obj.data : obj;
-        if (!src || !src.profiles || !src.profiles.mom || !src.profiles.yun) throw new Error('bad format');
-        if (!window.confirm('불러오면 지금 이 폰의 하트 달력 기록을 덮어써요. 계속할까요?')) return;
-        data.profiles.mom = sanitizeProfile(src.profiles.mom, 'mom');
-        data.profiles.yun = sanitizeProfile(src.profiles.yun, 'yun');
-        if (src.ui) {
-          data.ui.filter = ['all', 'mom', 'yun'].indexOf(src.ui.filter) >= 0 ? src.ui.filter : 'all';
-          data.ui.showFertile = src.ui.showFertile !== false;
-          data.ui.lastPid = src.ui.lastPid === 'yun' ? 'yun' : 'mom';
-        }
-        save();
-        refresh();
-        toast('백업을 불러왔어요');
-      } catch (e) {
-        toast('불러올 수 없는 파일이에요');
-      }
+      var obj = null;
+      try { obj = JSON.parse(String(reader.result)); } catch (e) {}
+      if (obj) importFromObject(obj);
+      else toast('불러올 수 없는 파일이에요');
     };
     reader.readAsText(file);
+  }
+
+  /* ---------------- 원터치 링크(#import=) · 텍스트 붙여넣기 불러오기 ---------------- */
+  /* # 뒤 해시는 HTTP 요청으로 서버에 보내지 않아요. 불러온 뒤 주소창에서 바로 지웁니다. */
+  function b64urlDecode(str) {
+    var s = String(str || '').replace(/-/g, '+').replace(/_/g, '/');
+    while (s.length % 4) s += '=';
+    var bin = atob(s);
+    if (window.TextDecoder) {
+      var bytes = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return new TextDecoder('utf-8').decode(bytes);
+    }
+    var pct = '';
+    for (var j = 0; j < bin.length; j++) pct += '%' + ('00' + bin.charCodeAt(j).toString(16)).slice(-2);
+    return decodeURIComponent(pct);
+  }
+
+  function backupSource(obj) {
+    if (!obj || typeof obj !== 'object') return null;
+    var src = obj.data ? obj.data : obj;
+    if (!src || !src.profiles || !src.profiles.mom || !src.profiles.yun) return null;
+    return src;
+  }
+
+  function recordMonthSpan() {
+    var first = null, last = null;
+    function see(d) {
+      if (!first || d < first) first = d;
+      if (!last || d > last) last = d;
+    }
+    ['mom', 'yun'].forEach(function (pid) {
+      var p = data.profiles[pid];
+      Object.keys(p.days).forEach(see);
+      p.starts.forEach(see);
+      Object.keys(p.memos).forEach(see);
+    });
+    if (!first) return 0;
+    var a = first.split('-'), b = last.split('-');
+    return (+b[0] - +a[0]) * 12 + (+b[1] - +a[1]) + 1;
+  }
+
+  function importFromObject(obj) {
+    var src = backupSource(obj);
+    if (!src) { toast('불러올 수 없는 데이터예요'); return false; }
+    var mom = sanitizeProfile(src.profiles.mom, 'mom');
+    var yun = sanitizeProfile(src.profiles.yun, 'yun');
+    if (!window.confirm('백업 기록(은혜 ' + mom.starts.length + '회 · 윤이 ' + yun.starts.length + '회)을 불러올까요? 기존 기록은 덮어씁니다.')) return false;
+    data.profiles.mom = mom;
+    data.profiles.yun = yun;
+    if (src.ui) {
+      data.ui.filter = ['all', 'mom', 'yun'].indexOf(src.ui.filter) >= 0 ? src.ui.filter : 'all';
+      data.ui.showFertile = src.ui.showFertile !== false;
+      data.ui.lastPid = src.ui.lastPid === 'yun' ? 'yun' : 'mom';
+    }
+    save();
+    refresh();
+    var months = recordMonthSpan();
+    toast(months > 0 ? months + '개월치 기록을 불러왔어요!' : '백업 기록을 불러왔어요!');
+    return true;
+  }
+
+  var pendingHashImport = false;
+
+  function checkImportHash() {
+    var h = location.hash || '';
+    if (h.indexOf('#import=') !== 0) return;
+    var payload = h.slice(8);
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+    var obj = null;
+    try { obj = JSON.parse(b64urlDecode(payload)); } catch (e) {}
+    if (obj) importFromObject(obj);
+    else toast('불러올 수 없는 링크예요');
+  }
+
+  function parsePastedBackup(text) {
+    var t = String(text || '').trim();
+    if (!t) return null;
+    var m = t.match(/[#?&]import=([A-Za-z0-9\-_]+=*)/);
+    if (m) {
+      try { t = b64urlDecode(m[1]); } catch (e) { return null; }
+    } else if (t.charAt(0) !== '{') {
+      try { t = b64urlDecode(t); } catch (e) { return null; }
+    }
+    try { return JSON.parse(t); } catch (e) { return null; }
   }
 
   /* ---------------- PIN 잠금 ---------------- */
@@ -806,6 +885,7 @@
       if (mode === 'lock') {
         try { sessionStorage.setItem(LOCK_SESSION_KEY, '1'); } catch (e) {}
         closePin();
+        if (pendingHashImport) { pendingHashImport = false; checkImportHash(); }
       } else if (mode === 'verify-off') {
         data.lock = { enabled: false, pinHash: null, salt: null };
         save();
@@ -935,6 +1015,29 @@
         if (fileEl) fileEl.click();
         return;
       }
+      if (e.target.closest('#pasteBtn')) {
+        var pbox = settingsEl.querySelector('#pasteBox');
+        if (pbox) {
+          pbox.classList.toggle('hidden');
+          if (!pbox.classList.contains('hidden')) {
+            var pta = pbox.querySelector('#pasteArea');
+            if (pta) pta.focus();
+          }
+        }
+        return;
+      }
+      if (e.target.closest('#pasteCancel')) {
+        var cbox = settingsEl.querySelector('#pasteBox');
+        if (cbox) cbox.classList.add('hidden');
+        return;
+      }
+      if (e.target.closest('#pasteApply')) {
+        var ata = settingsEl.querySelector('#pasteArea');
+        var pob = parsePastedBackup(ata ? ata.value : '');
+        if (!pob) { toast('붙여넣은 내용에서 기록을 찾지 못했어요'); return; }
+        importFromObject(pob);
+        return;
+      }
     });
 
     settingsEl.addEventListener('input', function (e) {
@@ -974,6 +1077,11 @@
       else if (e.key === 'Backspace') { pinPress('del'); e.preventDefault(); }
       else if (e.key === 'Escape' && pinUI.mode !== 'lock') { closePin(); }
     });
+
+    window.addEventListener('hashchange', function () {
+      if (pinUI && pinUI.mode === 'lock') { pendingHashImport = true; return; }
+      checkImportHash();
+    });
   }
 
   function registerSW() {
@@ -1009,7 +1117,12 @@
 
     var unlocked = false;
     try { unlocked = sessionStorage.getItem(LOCK_SESSION_KEY) === '1'; } catch (e) {}
-    if (data.lock && data.lock.enabled && !unlocked) openPin('lock');
+    if (data.lock && data.lock.enabled && !unlocked) {
+      if ((location.hash || '').indexOf('#import=') === 0) pendingHashImport = true;
+      openPin('lock');
+    } else {
+      checkImportHash();
+    }
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
