@@ -1,10 +1,10 @@
 /* 우리의 하트 달력 — service worker (오프라인에서도 열리게) */
-var V = 'heart-calendar-v1';
+var V = 'heart-calendar-v2';
 var CORE = [
   './',
   'index.html',
   'styles.css?v=1',
-  'app.js?v=1',
+  'app.js?v=2',
   'font-pref.js?v=1',
   'manifest.json?v=1',
   'fonts/KyoboHandwriting2019.woff',

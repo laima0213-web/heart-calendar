@@ -1,6 +1,6 @@
 /* ============================================================
    우리의 하트 달력 — 단독 PWA
-   엄마(❤️)와 윤이(💚)의 생리일·예상 생리일·배란일을 한 달력에.
+   은혜(❤️)와 윤이(💚)의 생리일·예상 생리일·배란일을 한 달력에.
    민감한 건강 기록이므로 서버로 보내지 않고 이 폰(localStorage)에만 저장합니다.
    ============================================================ */
 (function () {
@@ -11,7 +11,7 @@
   var DAY_MS = 86400000;
 
   var PROFILES = [
-    { id: 'mom', name: '엄마', emoji: '❤️', color: '#E85D66' },
+    { id: 'mom', name: '은혜', emoji: '❤️', color: '#E85D66' },
     { id: 'yun', name: '윤이', emoji: '💚', color: '#4FA664' }
   ];
   var PMAP = {};
@@ -340,7 +340,7 @@
   function renderLegend() {
     var mom = PMAP.mom, yun = PMAP.yun;
     legendEl.innerHTML =
-      '<span class="lg-item"><span class="mark">' + heartSvg(mom.color, { size: 13 }) + '</span>엄마</span>' +
+      '<span class="lg-item"><span class="mark">' + heartSvg(mom.color, { size: 13 }) + '</span>은혜</span>' +
       '<span class="lg-item"><span class="mark">' + heartSvg(yun.color, { size: 13 }) + '</span>윤이</span>' +
       '<span class="lg-item"><span class="mark">' + heartSvg(mom.color, { size: 13, dashed: true }) + '</span>예정일</span>' +
       '<span class="lg-item">' + sparkSvg('#D98A4A', 12) + '배란일</span>' +
@@ -446,7 +446,7 @@
         '<button type="button" class="sheet-x" id="sheetClose" aria-label="닫기">✕</button>' +
       '</div>' +
       '<div class="seg" role="group" aria-label="누구 기록">' +
-        '<button type="button" class="seg-btn mom' + (pid === 'mom' ? ' on' : '') + '" data-pid="mom" aria-pressed="' + (pid === 'mom') + '">❤️ 엄마</button>' +
+        '<button type="button" class="seg-btn mom' + (pid === 'mom' ? ' on' : '') + '" data-pid="mom" aria-pressed="' + (pid === 'mom') + '">❤️ 은혜</button>' +
         '<button type="button" class="seg-btn yun' + (pid === 'yun' ? ' on' : '') + '" data-pid="yun" aria-pressed="' + (pid === 'yun') + '">💚 윤이</button>' +
       '</div>' +
       '<button type="button" class="start-btn ' + pid + (isStart ? ' on' : '') + '" id="startBtn" aria-pressed="' + isStart + '">' +
