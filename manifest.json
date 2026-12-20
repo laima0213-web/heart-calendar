@@ -1,0 +1,17 @@
+{
+  "name": "우리의 하트 달력",
+  "short_name": "하트 달력",
+  "description": "엄마와 윤이의 생리일·예상 생리일·배란일을 함께 기록하는 우리 가족 달력",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FFFBF8",
+  "theme_color": "#FFFBF8",
+  "lang": "ko",
+  "icons": [
+    { "src": "icon-192.png?v=1", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png?v=1", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png?v=1", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
