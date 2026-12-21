@@ -11,9 +11,10 @@
   var DAY_MS = 86400000;
 
   var PROFILES = [
-    { id: 'mom', name: '은혜', emoji: '❤️', color: '#E85D66' },
-    { id: 'yun', name: '윤이', emoji: '💚', color: '#4FA664' }
+    { id: 'mom', name: '은혜', emoji: '❤️', color: '#E85D66', spot: '#B85C86' },
+    { id: 'yun', name: '윤이', emoji: '💚', color: '#4FA664', spot: '#2F9E92' }
   ];
+  /* 부정출혈은 생리 주기·기간·예정일·배란일 계산에 쓰지 않고 화면에 따로 표시만 합니다. */
   var PMAP = {};
   PROFILES.forEach(function (p) { PMAP[p.id] = p; });
 
@@ -50,7 +51,7 @@
 
   /* ---------------- 저장 데이터 ---------------- */
   function defaultProfile(id) {
-    return { cycle: 28, period: 5, autoAvg: true, starts: [], days: {}, memos: {} };
+    return { cycle: 28, period: 5, autoAvg: true, starts: [], days: {}, memos: {}, spotting: [] };
   }
   function defaultData() {
     return {
@@ -77,6 +78,11 @@
       Object.keys(raw.memos).forEach(function (k) {
         if (isDateStr(k) && typeof raw.memos[k] === 'string' && raw.memos[k].trim()) p.memos[k] = raw.memos[k].slice(0, 120);
       });
+    }
+    /* 부정출혈 날짜 — 예전 저장값·백업에 없으면 빈 배열로만 시작하고 기존 starts/days/memos는 그대로 둔다 */
+    if (Array.isArray(raw.spotting)) {
+      var sseen = {};
+      p.spotting = raw.spotting.filter(function (s) { if (!isDateStr(s) || sseen[s]) return false; sseen[s] = true; return true; }).sort();
     }
     return p;
   }
@@ -194,6 +200,20 @@
     return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24" aria-hidden="true">' +
       '<path d="M12 1.8l2.5 7.7 7.7 2.5-7.7 2.5L12 22.2l-2.5-7.7L1.8 12l7.7-2.5z" fill="' + color + '"/></svg>';
   }
+  /* 부정출혈 물방울 배지 (생리 하트와 구별되는 모양·색) */
+  function dropSvg(color, size) {
+    size = size || 10;
+    return '<svg class="drop-ico" width="' + size + '" height="' + size + '" viewBox="0 0 24 24" aria-hidden="true">' +
+      '<path d="M12 2.3C12 2.3 5.2 10.3 5.2 14.9a6.8 6.8 0 0 0 13.6 0C18.8 10.3 12 2.3 12 2.3z" fill="' + color + '"/>' +
+      '<ellipse cx="9.3" cy="15.2" rx="1.5" ry="2.2" fill="#fff" opacity=".42" transform="rotate(-18 9.3 15.2)"/></svg>';
+  }
+  function spottingInMonth(p, y, m) {
+    var ym = y + '-' + pad(m + 1) + '-';
+    var n = 0;
+    var list = p.spotting || [];
+    for (var i = 0; i < list.length; i++) if (list[i].indexOf(ym) === 0) n++;
+    return n;
+  }
 
   /* ---------------- DOM ---------------- */
   var $ = function (id) { return document.getElementById(id); };
@@ -228,11 +248,14 @@
       } else {
         line1 = info.name + ' · 아직 기록 없음';
       }
+      var spotN = spottingInMonth(p, viewMonth.y, viewMonth.m);
+      var mLabel = (viewMonth.y === todayInit.getFullYear() && viewMonth.m === todayInit.getMonth()) ? '이번 달' : (viewMonth.m + 1) + '월';
+      var spotPill = '<span class="spot-pill ' + pid + '">' + dropSvg(info.spot, 9) + mLabel + ' 부정출혈 ' + (spotN ? spotN + '일' : '없음') + '</span>';
       return '<div class="sum-card ' + pid + '" data-pid="' + pid + '" role="group" aria-label="' + info.name + ' 요약">' +
         '<span class="sum-ava">' + heartSvg(info.color, { size: 26 }) + '</span>' +
         '<span class="sum-txt">' +
           '<span class="sum-l1">' + line1 + ' ' + ddHtml + '</span>' +
-          '<span class="sum-l2">주기 ' + cycTxt + '일 · 기간 ' + p.period + '일' + (auto ? '<em class="auto-tag">자동 평균</em>' : '') + '</span>' +
+          '<span class="sum-l2">주기 ' + cycTxt + '일 · 기간 ' + p.period + '일' + (auto ? '<em class="auto-tag">자동 평균</em>' : '') + spotPill + '</span>' +
         '</span>' +
       '</div>';
     }).join('');
@@ -243,7 +266,7 @@
 
   /* ---------------- 렌더: 달력 ---------------- */
   function dayCellHTML(date, d, today, pred, vis) {
-    var actual = [], expected = [], ovu = [], fertile = [], labels = [], memoAny = false;
+    var actual = [], expected = [], ovu = [], fertile = [], spot = [], labels = [], memoAny = false;
     for (var i = 0; i < vis.length; i++) {
       var pid = vis[i], info = PMAP[pid], p = data.profiles[pid];
       var isActual = !!p.days[date];
@@ -254,6 +277,10 @@
       } else if (pred[pid].period[date]) {
         expected.push(pid);
         labels.push(info.name + ' 생리 예정일');
+      }
+      if ((p.spotting || []).indexOf(date) >= 0) {
+        spot.push(pid);
+        labels.push(info.name + ' 부정출혈');
       }
       if (pred[pid].ovu[date]) {
         ovu.push(pid);
@@ -286,6 +313,13 @@
       }).join('') + '</span>';
     }
 
+    var spotHtml = '';
+    if (spot.length) {
+      spotHtml = '<span class="row spot-row">' + spot.map(function (pid) {
+        return '<span class="spot-mark ' + pid + '" title="' + PMAP[pid].name + ' 부정출혈">' + dropSvg(PMAP[pid].spot, 10) + '</span>';
+      }).join('') + '</span>';
+    }
+
     var ovuHtml = '';
     if (ovu.length) {
       ovuHtml = '<span class="row ovu">' + ovu.map(function (pid) {
@@ -305,7 +339,7 @@
     var aria = mm + '월 ' + d + '일 ' + weekdayKo(date) + '요일' + (labels.length ? ', ' + labels.join(', ') : '');
 
     return '<button type="button" class="' + cls.join(' ') + '" data-date="' + date + '" aria-label="' + aria + '">' +
-      '<span class="dnum">' + d + '</span>' + marks + ovuHtml + fertHtml + memoMark +
+      '<span class="dnum">' + d + '</span>' + marks + spotHtml + ovuHtml + fertHtml + memoMark +
       '</button>';
   }
 
@@ -344,7 +378,8 @@
       '<span class="lg-item"><span class="mark">' + heartSvg(yun.color, { size: 13 }) + '</span>윤이</span>' +
       '<span class="lg-item"><span class="mark">' + heartSvg(mom.color, { size: 13, dashed: true }) + '</span>예정일</span>' +
       '<span class="lg-item">' + sparkSvg('#D98A4A', 12) + '배란일</span>' +
-      '<span class="lg-item" id="lgFertile"><i class="fert-dot mom"></i>가임기</span>';
+      '<span class="lg-item" id="lgFertile"><i class="fert-dot mom"></i>가임기</span>' +
+      '<span class="lg-item"><span class="spot-mark mom">' + dropSvg(mom.spot, 10) + '</span><span class="spot-mark yun">' + dropSvg(yun.spot, 10) + '</span>부정출혈</span>';
   }
 
   function refresh() {
@@ -395,6 +430,7 @@
     var memo = p.memos[date] || '';
     var isStart = p.starts.indexOf(date) >= 0;
     var isPeriod = !!p.days[date];
+    var isSpotting = (p.spotting || []).indexOf(date) >= 0;
     var isExpected = !isPeriod && !!pred.period[date];
     var isOvu = !!pred.ovu[date];
 
@@ -430,11 +466,14 @@
       status = info.emoji + ' ' + info.name + ' · 생리 예정일 (점선 하트)';
     } else if (isOvu) {
       status = info.emoji + ' ' + info.name + ' · 배란일';
+    } else if (isSpotting) {
+      status = info.emoji + ' ' + info.name + ' · 💧 부정출혈';
     } else {
       status = info.emoji + ' ' + info.name + ' · 기록 없음';
     }
+    if (isSpotting && (isStart || isPeriod || isExpected || isOvu)) status += ' · 💧 부정출혈';
 
-    var hasRecord = isPeriod || isStart || !!memo.trim();
+    var hasRecord = isPeriod || isStart || isSpotting || !!memo.trim();
     sheetEl.dataset.pid = pid;
 
     sheetBody.innerHTML =
@@ -454,6 +493,13 @@
       '</button>' +
       '<div class="strip-label"><b>생리 기간</b> · 끄고 켜서 길게/짧게 <span>' + countOn + '일</span></div>' +
       '<div class="pill-grid">' + pills + '</div>' +
+      '<div class="spot-sec ' + pid + '">' +
+        '<button type="button" class="spot-btn ' + pid + (isSpotting ? ' on' : '') + '" id="spotBtn" aria-pressed="' + isSpotting + '">' +
+          '<span class="spot-ico">' + dropSvg(info.spot, 15) + '</span>' +
+          '<span class="spot-txt">' + (isSpotting ? '✓ 부정출혈로 기록됨 · 누르면 해제' : '부정출혈 기록') + '</span>' +
+        '</button>' +
+        '<div class="spot-note">부정출혈은 생리 주기·기간·예정일·배란일 계산에 들어가지 않아요</div>' +
+      '</div>' +
       '<div class="memo-label">간단 메모</div>' +
       '<input type="text" id="memoInput" class="memo-input" maxlength="60" placeholder="예: 배 아팠어요, 컨디션 좋음" value="' + escAttr(memo) + '" autocomplete="off">' +
       '<button type="button" class="del-btn" id="delBtn"' + (hasRecord ? '' : ' disabled') + '>기록 삭제</button>';
@@ -482,8 +528,9 @@
       save();
       renderCalendar();
       var db = sheetBody.querySelector('#delBtn');
-      if (db) db.disabled = !(!!p.days[date] || p.starts.indexOf(date) >= 0 || !!v.trim());
+      if (db) db.disabled = !(!!p.days[date] || p.starts.indexOf(date) >= 0 || (p.spotting || []).indexOf(date) >= 0 || !!v.trim());
     };
+    sheetBody.querySelector('#spotBtn').onclick = function () { toggleSpotting(pid, date); };
     sheetBody.querySelector('#delBtn').onclick = function () { onDeleteBtn(pid, date); };
   }
 
@@ -523,11 +570,28 @@
     save();
     refresh();
   }
+  /* 부정출혈 토글 — starts/days/memos를 건드리지 않아 생리 주기·예정일·배란일 계산과 완전히 분리 */
+  function toggleSpotting(pid, date) {
+    var p = data.profiles[pid], info = PMAP[pid];
+    if (!Array.isArray(p.spotting)) p.spotting = [];
+    var i = p.spotting.indexOf(date);
+    if (i >= 0) {
+      p.spotting.splice(i, 1);
+      toast(info.emoji + ' ' + info.name + ' ' + mmdd(date) + ' 부정출혈 기록을 해제했어요');
+    } else {
+      p.spotting.push(date);
+      p.spotting.sort();
+      toast('💧 ' + info.name + ' ' + mmdd(date) + ' 부정출혈을 기록했어요 (주기 계산에는 넣지 않아요)');
+    }
+    save();
+    refresh();
+  }
   function onDeleteBtn(pid, date) {
     var p = data.profiles[pid];
     if (p.starts.indexOf(date) >= 0) removeStart(p, date);
     delete p.days[date];
     delete p.memos[date];
+    if (Array.isArray(p.spotting)) p.spotting = p.spotting.filter(function (s) { return s !== date; });
     save();
     refresh();
     toast('기록을 지웠어요');
@@ -593,6 +657,7 @@
           '<div><b>가임기 연한 점 표시</b><small>배란일 앞뒤 가임기에 작은 점을 찍어요</small></div>' +
           '<button type="button" class="switch' + (data.ui.showFertile ? ' on' : '') + '" role="switch" aria-checked="' + data.ui.showFertile + '" data-fertile="1" aria-label="가임기 표시"><i></i></button>' +
         '</div>' +
+        '<p class="set-note spot-set-note">💧 부정출혈은 달력 날짜를 눌러 기록해요. 생리 주기·기간·예정일·배란일 계산에는 들어가지 않아요.</p>' +
       '</div>' +
 
       '<div class="set-card">' +
@@ -715,6 +780,7 @@
       Object.keys(p.days).forEach(see);
       p.starts.forEach(see);
       Object.keys(p.memos).forEach(see);
+      (p.spotting || []).forEach(see);
     });
     if (!first) return 0;
     var a = first.split('-'), b = last.split('-');
@@ -726,7 +792,8 @@
     if (!src) { toast('불러올 수 없는 데이터예요'); return false; }
     var mom = sanitizeProfile(src.profiles.mom, 'mom');
     var yun = sanitizeProfile(src.profiles.yun, 'yun');
-    if (!window.confirm('백업 기록(은혜 ' + mom.starts.length + '회 · 윤이 ' + yun.starts.length + '회)을 불러올까요? 기존 기록은 덮어씁니다.')) return false;
+    var spotMsg = (mom.spotting.length || yun.spotting.length) ? ' · 부정출혈 은혜 ' + mom.spotting.length + '일·윤이 ' + yun.spotting.length + '일' : '';
+    if (!window.confirm('백업 기록(은혜 ' + mom.starts.length + '회 · 윤이 ' + yun.starts.length + '회' + spotMsg + ')을 불러올까요? 기존 기록은 덮어씁니다.')) return false;
     data.profiles.mom = mom;
     data.profiles.yun = yun;
     if (src.ui) {
@@ -950,17 +1017,20 @@
     $('prevMonth').addEventListener('click', function () {
       viewMonth.m--;
       if (viewMonth.m < 0) { viewMonth.m = 11; viewMonth.y--; }
+      renderSummaries();
       renderCalendar();
     });
     $('nextMonth').addEventListener('click', function () {
       viewMonth.m++;
       if (viewMonth.m > 11) { viewMonth.m = 0; viewMonth.y++; }
+      renderSummaries();
       renderCalendar();
     });
     $('todayBtn').addEventListener('click', function () {
       var t = new Date();
       viewMonth.y = t.getFullYear();
       viewMonth.m = t.getMonth();
+      renderSummaries();
       renderCalendar();
     });
 
